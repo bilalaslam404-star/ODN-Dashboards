@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CFO Executive Dashboard</title>
+    
+    <!-- External Libraries (CDNs) -->
+    <!-- Tailwind CSS for Styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for Visualizations -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS (XLSX) for Excel Parsing -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        /* Custom Styling to Mimic Streamlit & Professional Dashboards */
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f6; /* Streamlit-like background */
+            color: #333;
+        }
+
+        /* Sidebar Styling */
+        .sidebar {
+            background-color: #ffffff;
+            border-right: 1px solid #e0e0e0;
+            height: 100vh;
+            position: fixed;
+            width: 280px;
+            padding-top: 2rem;
+            overflow-y: auto;
+            z-index: 10;
+            transition: transform 0.3s ease;
+        }
+
+        /* Main Content Area */
+        .main-content {
+            margin-left: 280px;
+            padding: 2rem;
+            transition: margin-left 0.3s ease;
+        }
+
+        /* KPI Card Styling */
+        .kpi-card {
+            background: white;
+            border-radius: 0.5rem;
+            padding: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            border-left: 4px solid transparent;
+            transition: transform 0.2s;
+        }
+        .kpi-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .kpi-blue { border-left-color: #3b82f6; }
+        .kpi-green { border-left-color: #10b981; }
+        .kpi-purple { border-left-color: #8b5cf6; }
+        .kpi-orange { border-left-color: #f97316; }
+
+        /* Chart Containers */
+        .chart-container {
+            background: white;
+            border-radius: 0.5rem;
+            padding: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            margin-bottom: 1.5rem;
+            position: relative;
+            height: 400px;
+        }
+
+        /* File Upload Styling */
+        .upload-area {
+            border: 2px dashed #cbd5e1;
+            border-radius: 0.5rem;
+            padding: 2rem;
+            text-align: center;
+            background: #f8fafc;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .upload-area:hover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+
+        /* Auto Refresh Animation */
+        .refresh-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #ccc;
+            margin-right: 8px;
+        }
+        .refresh-indicator.active {
+            background-color: #10b981;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-100%); width: 0; }
+            .main-content { margin-left: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- SIDEBAR (Filters & Upload) -->
+    <aside class="sidebar flex flex-col">
+        <div class="px-6 mb-8">
+            <h1 class="text-2xl font-bold text-gray-800 flex items-center">
+                <i class="fa-solid fa-chart-line mr-2 text-blue-600"></i> CFO View
+            </h1>
+            <p class="text-xs text-gray-500 mt-1">Financial Performance Dashboard</p>
+        </div>
+
+        <!-- Upload Section -->
+        <div class="px-6 mb-8">
+            <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Data Source</h3>
+            <label class="upload-area block cursor-pointer">
+                <input type="file" id="excelInput" accept=".xlsx, .xls" class="hidden" />
+                <i class="fa-solid fa-cloud-arrow-up text-2xl text-gray-400 mb-2"></i>
+                <p class="text-sm font-medium text-gray-700">Upload Excel</p>
+                <p class="text-xs text-gray-400">.xlsx or .xls</p>
+            </label>
+            <button id="loadDemoBtn" class="w-full mt-3 text-xs text-blue-600 underline hover:text-blue-800">
+                Load Demo Data
+            </button>
+        </div>
+
+        <!-- Slicers / Filters -->
+        <div class="px-6 flex-1">
+            <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-4">Filters (Slicers)</h3>
+            
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Region</label>
+                <select id="filterRegion" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500 bg-gray-50">
+                    <option value="All">All Regions</option>
+                </select>
+            </div>
+
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+                <select id="filterCategory" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500 bg-gray-50">
+                    <option value="All">All Categories</option>
+                </select>
+            </div>
+            
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Year</label>
+                <select id="filterYear" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500 bg-gray-50">
+                    <option value="All">All Years</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Auto Refresh Toggle -->
+        <div class="px-6 py-6 border-t border-gray-200 bg-gray-50">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-medium text-gray-700">Auto Refresh</span>
+                <span id="refreshDot" class="refresh-indicator"></span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="autoRefreshToggle" class="sr-only peer">
+                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+            </label>
+            <p class="text-xs text-gray-500 mt-2">Updates every 60s</p>
+            <p id="lastUpdated" class="text-xs text-gray-400 mt-1 text-right">Last: N/A</p>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-8">
+            <div>
+                <h2 class="text-2xl font-bold text-gray-800">Executive Overview</h2>
+                <p class="text-gray-500 text-sm">Real-time financial performance metrics</p>
+            </div>
+            <div class="text-right">
+                <span id="currentDate" class="text-gray-400 text-sm font-mono"></span>
+            </div>
+        </header>
+
+        <!-- KPI Cards Row -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <!-- Total Revenue -->
+            <div class="kpi-card kpi-blue">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs font-semibold text-gray-500 uppercase">Total Revenue</p>
+                        <h3 class="text-2xl font-bold text-gray-800 mt-1" id="kpiRevenue">$0</h3>
+                        <p class="text-xs text-green-600 mt-2 flex items-center font-semibold">
+                            <i class="fa-solid fa-arrow-trend-up mr-1"></i> <span id="kpiRevGrowth">+0%</span>
+                        </p>
+                    </div>
+                    <div class="p-2 bg-blue-50 rounded-md">
+                        <i class="fa-solid fa-dollar-sign text-blue-500"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Total Cost -->
+            <div class="kpi-card kpi-orange">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs font-semibold text-gray-500 uppercase">Total Cost</p>
+                        <h3 class="text-2xl font-bold text-gray-800 mt-1" id="kpiCost">$0</h3>
+                        <p class="text-xs text-red-500 mt-2 flex items-center font-semibold">
+                            <i class="fa-solid fa-arrow-trend-down mr-1"></i> <span id="kpiCostGrowth">+0%</span>
+                        </p>
+                    </div>
+                    <div class="p-2 bg-orange-50 rounded-md">
+                        <i class="fa-solid fa-file-invoice-dollar text-orange-500"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Net Profit -->
+            <div class="kpi-card kpi-green">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs font-semibold text-gray-500 uppercase">Net Profit</p>
+                        <h3 class="text-2xl font-bold text-gray-800 mt-1" id="kpiProfit">$0</h3>
+                        <p class="text-xs text-gray-500 mt-2">Margin: <span id="kpiMargin" class="font-bold text-gray-700">0%</span></p>
+                    </div>
+                    <div class="p-2 bg-green-50 rounded-md">
+                        <i class="fa-solid fa-sack-dollar text-green-500"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Transactions/Volume -->
+            <div class="kpi-card kpi-purple">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-xs font-semibold text-gray-500 uppercase">Record Count</p>
+                        <h3 class="text-2xl font-bold text-gray-800 mt-1" id="kpiCount">0</h3>
+                        <p class="text-xs text-gray-500 mt-2">Data Points Loaded</p>
+                    </div>
+                    <div class="p-2 bg-purple-50 rounded-md">
+                        <i class="fa-solid fa-database text-purple-500"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Row 1 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            <!-- Main Trend Chart (Spans 2 cols) -->
+            <div class="chart-container lg:col-span-2">
+                <h3 class="text-lg font-bold text-gray-700 mb-4">Revenue vs. Cost Trends</h3>
+                <div class="relative h-80 w-full">
+                    <canvas id="trendChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Doughnut Chart (1 col) -->
+            <div class="chart-container lg:col-span-1">
+                <h3 class="text-lg font-bold text-gray-700 mb-4">Cost Breakdown</h3>
+                <div class="relative h-64 w-full flex justify-center">
+                    <canvas id="breakdownChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Row 2 -->
+        <div class="grid grid-cols-1 gap-6 mb-8">
+            <div class="chart-container">
+                <h3 class="text-lg font-bold text-gray-700 mb-4">Profit Margin Analysis by Region</h3>
+                <div class="relative h-72 w-full">
+                    <canvas id="profitChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // --- STATE MANAGEMENT ---
+        let rawData = [];
+        let filteredData = [];
+        let charts = {};
+        let refreshInterval = null;
+
+        // Expected Column Headers (Mapping)
+        const COL_MAP = {
+            date: 'Date',
+            region: 'Region',
+            category: 'Category',
+            revenue: 'Revenue',
+            cost: 'Cost'
+        };
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('currentDate').innerText = new Date().toLocaleDateString();
+            
+            // Generate and load demo data immediately
+            generateDemoData();
+            updateDashboard();
+            setupEventListeners();
+        });
+
+        function setupEventListeners() {
+            // File Upload
+            document.getElementById('excelInput').addEventListener('change', handleFileUpload);
+            
+            // Demo Data
+            document.getElementById('loadDemoBtn').addEventListener('click', () => {
+                generateDemoData();
+                updateDashboard();
+            });
+
+            // Filters
+            ['filterRegion', 'filterCategory', 'filterYear'].forEach(id => {
+                document.getElementById(id).addEventListener('change', applyFilters);
+            });
+
+            // Auto Refresh
+            document.getElementById('autoRefreshToggle').addEventListener('change', toggleAutoRefresh);
+        }
+
+        // --- DATA GENERATION & PARSING ---
+
+        function generateDemoData() {
+            const regions = ['North America', 'Europe', 'Asia Pacific', 'Latin America'];
+            const categories = ['Software', 'Hardware', 'Services', 'Maintenance'];
+            const data = [];
+
+            for (let year = 2022; year <= 2024; year++) {
+                for (let month = 1; month <= 12; month++) {
+                    regions.forEach(r => {
+                        categories.forEach(c => {
+                            // Randomize financials
+                            const rev = Math.floor(Math.random() * 50000) + 10000;
+                            const cost = Math.floor(rev * (0.4 + Math.random() * 0.3)); // 40-70% cost
+                            
+                            data.push({
+                                Date: `${year}-${String(month).padStart(2, '0')}-01`,
+                                Region: r,
+                                Category: c,
+                                Revenue: rev,
+                                Cost: cost,
+                                Profit: rev - cost
+                            });
+                        });
+                    });
+                }
+            }
+            rawData = data;
+            populateFilters();
+            showToast("Demo data loaded successfully");
+        }
+
+        function handleFileUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const json = XLSX.utils.sheet_to_json(worksheet);
+
+                    if (json.length === 0) throw new Error("File is empty");
+
+                    // Normalize keys (capitalize first letter)
+                    rawData = json.map(row => {
+                        const newRow = {};
+                        Object.keys(row).forEach(key => {
+                            const newKey = key.charAt(0).toUpperCase() + key.slice(1);
+                            newRow[newKey] = row[key];
+                        });
+                        // Calculate Profit if missing
+                        if (!newRow['Profit'] && newRow['Revenue'] && newRow['Cost']) {
+                            newRow['Profit'] = newRow['Revenue'] - newRow['Cost'];
+                        }
+                        // Format Date if it's a serial number
+                        if (newRow['Date'] && typeof newRow['Date'] === 'number') {
+                             newRow['Date'] = new Date(Math.round((newRow['Date'] - 25569)*86400*1000)).toISOString().split('T')[0];
+                        }
+                        return newRow;
+                    });
+
+                    populateFilters();
+                    applyFilters();
+                    showToast("Excel file processed successfully");
+                } catch (err) {
+                    alert("Error parsing Excel file. Please ensure it has headers like 'Date', 'Region', 'Revenue', 'Cost'.");
+                    console.error(err);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // --- FILTERING LOGIC ---
+
+        function populateFilters() {
+            // Get unique values
+            const regions = [...new Set(rawData.map(d => d[COL_MAP.region]))].filter(Boolean).sort();
+            const categories = [...new Set(rawData.map(d => d[COL_MAP.category]))].filter(Boolean).sort();
+            const years = [...new Set(rawData.map(d => {
+                const date = new Date(d[COL_MAP.date]);
+                return date.getFullYear();
+            }))].filter(Boolean).sort((a,b) => b-a);
+
+            fillSelect('filterRegion', regions);
+            fillSelect('filterCategory', categories);
+            fillSelect('filterYear', years);
+        }
+
+        function fillSelect(id, options) {
+            const select = document.getElementById(id);
+            const currentVal = select.value;
+            select.innerHTML = `<option value="All">All ${id.replace('filter', '')}</option>`;
+            options.forEach(opt => {
+                const option = document.createElement('option');
+                option.value = opt;
+                option.textContent = opt;
+                select.appendChild(option);
+            });
+            select.value = currentVal; // Maintain selection if possible
+        }
+
+        function applyFilters() {
+            const region = document.getElementById('filterRegion').value;
+            const category = document.getElementById('filterCategory').value;
+            const year = document.getElementById('filterYear').value;
+
+            filteredData = rawData.filter(row => {
+                const dateYear = new Date(row[COL_MAP.date]).getFullYear();
+                const matchRegion = region === 'All' || row[COL_MAP.region] === region;
+                const matchCategory = category === 'All' || row[COL_MAP.category] === category;
+                const matchYear = year === 'All' || dateYear == year;
+                return matchRegion && matchCategory && matchYear;
+            });
+
+            updateDashboard();
+        }
+
+        // --- DASHBOARD RENDERING ---
+
+        function updateDashboard() {
+            updateKPIs();
+            updateCharts();
+            updateTimestamp();
+        }
+
+        function updateKPIs() {
+            // Calculate aggregates
+            const totalRev = filteredData.reduce((sum, row) => sum + (Number(row[COL_MAP.revenue]) || 0), 0);
+            const totalCost = filteredData.reduce((sum, row) => sum + (Number(row[COL_MAP.cost]) || 0), 0);
+            const profit = totalRev - totalCost;
+            const margin = totalRev > 0 ? (profit / totalRev) * 100 : 0;
+            const count = filteredData.length;
+
+            // Format currency
+            const fmt = (num) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumSignificantDigits: 3 }).format(num);
+
+            document.getElementById('kpiRevenue').innerText = fmt(totalRev);
+            document.getElementById('kpiCost').innerText = fmt(totalCost);
+            document.getElementById('kpiProfit').innerText = fmt(profit);
+            document.getElementById('kpiMargin').innerText = margin.toFixed(1) + '%';
+            document.getElementById('kpiCount').innerText = count;
+
+            // Colorize Profit
+            const profitEl = document.getElementById('kpiProfit');
+            profitEl.className = `text-2xl font-bold mt-1 ${profit >= 0 ? 'text-gray-800' : 'text-red-600'}`;
+        }
+
+        function updateCharts() {
+            // 1. Prepare Trend Data (Group by Month)
+            const trends = {};
+            filteredData.forEach(row => {
+                const date = row[COL_MAP.date].substring(0, 7); // YYYY-MM
+                if (!trends[date]) trends[date] = { rev: 0, cost: 0 };
+                trends[date].rev += Number(row[COL_MAP.revenue]);
+                trends[date].cost += Number(row[COL_MAP.cost]);
+            });
+            const sortedDates = Object.keys(trends).sort();
+
+            // 2. Prepare Category Breakdown
+            const catStats = {};
+            filteredData.forEach(row => {
+                const cat = row[COL_MAP.category] || 'Other';
+                if (!catStats[cat]) catStats[cat] = 0;
+                catStats[cat] += Number(row[COL_MAP.cost]);
+            });
+
+            // 3. Prepare Regional Profit
+            const regStats = {};
+            filteredData.forEach(row => {
+                const reg = row[COL_MAP.region] || 'Other';
+                if (!regStats[reg]) regStats[reg] = 0;
+                regStats[reg] += (Number(row[COL_MAP.revenue]) - Number(row[COL_MAP.cost]));
+            });
+
+            // --- Render Charts ---
+            
+            // Destroy old charts if they exist
+            ['trendChart', 'breakdownChart', 'profitChart'].forEach(id => {
+                if (charts[id]) charts[id].destroy();
+            });
+
+            // Chart 1: Trend (Combo)
+            const ctx1 = document.getElementById('trendChart').getContext('2d');
+            charts['trendChart'] = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: sortedDates,
+                    datasets: [
+                        {
+                            label: 'Revenue',
+                            data: sortedDates.map(d => trends[d].rev),
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            fill: true,
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Cost',
+                            data: sortedDates.map(d => trends[d].cost),
+                            borderColor: '#f97316',
+                            backgroundColor: 'rgba(249, 115, 22, 0.05)',
+                            borderDash: [5, 5],
+                            tension: 0.3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'top' } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+
+            // Chart 2: Breakdown (Doughnut)
+            const ctx2 = document.getElementById('breakdownChart').getContext('2d');
+            charts['breakdownChart'] = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(catStats),
+                    datasets: [{
+                        data: Object.values(catStats),
+                        backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#64748b'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { position: 'bottom' } 
+                    }
+                }
+            });
+
+            // Chart 3: Profit by Region (Bar)
+            const ctx3 = document.getElementById('profitChart').getContext('2d');
+            charts['profitChart'] = new Chart(ctx3, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(regStats),
+                    datasets: [{
+                        label: 'Net Profit',
+                        data: Object.values(regStats),
+                        backgroundColor: Object.values(regStats).map(v => v >= 0 ? '#10b981' : '#ef4444'),
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        // --- AUTO REFRESH LOGIC ---
+        
+        function toggleAutoRefresh(e) {
+            const isChecked = e.target.checked;
+            const dot = document.getElementById('refreshDot');
+            
+            if (isChecked) {
+                dot.classList.add('active');
+                showToast("Auto-refresh enabled (60s)");
+                refreshInterval = setInterval(() => {
+                    // Simulate Data Update (Randomly fluctuate current data slightly)
+                    simulateLiveDataUpdate();
+                    updateTimestamp();
+                }, 60000); // 60 seconds
+            } else {
+                dot.classList.remove('active');
+                clearInterval(refreshInterval);
+                showToast("Auto-refresh disabled");
+            }
+        }
+
+        function updateTimestamp() {
+            const now = new Date();
+            document.getElementById('lastUpdated').innerText = "Last: " + now.toLocaleTimeString();
+        }
+
+        function simulateLiveDataUpdate() {
+            // In a real app, this would fetch new data. Here we slightly jitter existing numbers
+            // to show the dashboard is "live".
+            rawData = rawData.map(row => {
+                const jitter = 1 + (Math.random() * 0.02 - 0.01); // +/- 1%
+                return {
+                    ...row,
+                    Revenue: row.Revenue * jitter,
+                    Cost: row.Cost * jitter,
+                    Profit: (row.Revenue * jitter) - (row.Cost * jitter)
+                };
+            });
+            applyFilters();
+            showToast("Data refreshed");
+        }
+
+        // --- UTILITIES ---
+        function showToast(message) {
+            // Simple toast implementation
+            const toast = document.createElement('div');
+            toast.className = 'fixed bottom-4 right-4 bg-gray-800 text-white px-4 py-2 rounded shadow-lg text-sm z-50 transition-opacity duration-300';
+            toast.innerText = message;
+            document.body.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+    </script>
+</body>
+</html>
